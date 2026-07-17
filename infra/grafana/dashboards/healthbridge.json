@@ -1,0 +1,27 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "id": 1,
+      "targets": [{"expr": "sum(rate(healthbridge_resources_ingested_total[5m]))", "refId": "A"}],
+      "title": "Resources ingested / sec",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "id": 2,
+      "targets": [{"expr": "sum(rate(healthbridge_validation_failures_total[5m]))", "refId": "A"}],
+      "title": "Validation failures / sec",
+      "type": "timeseries"
+    }
+  ],
+  "schemaVersion": 39,
+  "title": "Healthbridge pipeline",
+  "version": 1
+}

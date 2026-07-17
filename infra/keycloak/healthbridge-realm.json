@@ -1,0 +1,57 @@
+{
+  "realm": "healthbridge",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      { "name": "patient/*.read", "description": "Read synthetic patient data" },
+      { "name": "patient/*.*", "description": "Read and write synthetic patient data" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "healthbridge-api",
+      "enabled": true,
+      "publicClient": true,
+      "bearerOnly": true,
+      "protocol": "openid-connect"
+    },
+    {
+      "clientId": "healthbridge-demo",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "healthbridge-demo-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "healthbridge-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "healthbridge-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "healthbridge-service-account-scope",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "healthbridge_scope",
+            "claim.value": "patient/*.*",
+            "claim.value.type": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

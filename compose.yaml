@@ -1,0 +1,128 @@
+services:
+  api:
+    build: .
+    command: [".venv/bin/uvicorn", "healthbridge.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      # Bind to 8002 so this demo can coexist with common local API servers.
+      - "8002:8000"
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: healthbridge
+      OIDC_DISCOVERY_URL: http://keycloak:8080/realms/healthbridge/.well-known/openid-configuration
+      JWT_ISSUER: http://keycloak:8080/realms/healthbridge
+      JWT_AUDIENCE: healthbridge-api
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+    depends_on:
+      mongo:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      redpanda:
+        condition: service_started
+
+  worker:
+    build: .
+    command: [".venv/bin/python", "-m", "healthbridge.worker"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: healthbridge
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      OTEL_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redpanda:
+        condition: service_started
+
+  mongo:
+    image: mongo:8
+    command: ["mongod", "--bind_ip_all"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
+      interval: 5s
+      # The Mongo shell can take a few seconds to initialise on Docker Desktop.
+      # Keep the service gated on a real database ping without treating that
+      # cold-start cost as a failed database.
+      timeout: 30s
+      retries: 10
+      start_period: 30s
+    volumes:
+      - mongo-data:/data/db
+
+  keycloak:
+    build:
+      context: ./infra/keycloak
+    image: healthbridge-keycloak:local
+    # The image is already built; skip Keycloak's startup-time augmentation so
+    # the local stack fits alongside other Docker projects.
+    command: ["start", "--optimized", "--http-enabled=true", "--hostname-strict=false", "--import-realm"]
+    ports:
+      - "8081:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Keep the local Keycloak realm importer within a predictable laptop-sized heap.
+      JAVA_OPTS_KC_HEAP: -Xms32m -Xmx128m
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.16
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - "1"
+      - --memory
+      - 256M
+      - --reserve-memory
+      - 0M
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr
+      - PLAINTEXT://redpanda:9092
+    ports:
+      - "19092:9092"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infra/otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.0.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+volumes:
+  mongo-data:
