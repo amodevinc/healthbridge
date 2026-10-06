@@ -12,6 +12,7 @@ dependencies = [
   "fhir.resources>=7.1,<8",
   "httpx>=0.27,<1",
   "motor>=3.6,<4",
+  "mcp>=1.12,<2",
   "opentelemetry-api>=1.29,<2",
   "opentelemetry-exporter-otlp-proto-grpc>=1.29,<2",
   "opentelemetry-instrumentation-fastapi>=0.50b0,<1",
@@ -25,6 +26,9 @@ dependencies = [
   "uvicorn[standard]>=0.32,<1",
   "pyzbar>=0.1.9,<1",
 ]
+
+[project.scripts]
+healthbridge-mcp = "healthbridge.mcp_server:main"
 
 [dependency-groups]
 dev = [
