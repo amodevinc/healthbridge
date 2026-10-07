@@ -4,8 +4,10 @@
 > foundations of an interoperable health-data platform.
 
 Healthbridge validates and stores selected FHIR R4 resources with FastAPI,
-MongoDB/Beanie, and a standards-aware OIDC/JWT boundary. It exists as an
-interview-ready proof of engineering practice, not as a clinical system.
+MongoDB/Beanie, and a standards-aware OIDC/JWT boundary. It also demonstrates
+an SMTP document adapter, a local MCP server, and a small operational dashboard.
+It exists as an interview-ready proof of engineering practice, not as a clinical
+system.
 
 **Synthetic data only. Never use this project with PHI or production credentials.**
 
@@ -27,10 +29,15 @@ interview-ready proof of engineering practice, not as a clinical system.
 
 ```mermaid
 flowchart LR
-    C["Client / future connector"] -->|"JWT + FHIR R4 JSON"| API["FastAPI API"]
+    C["FHIR client"] -->|"JWT + FHIR R4 JSON"| API["FastAPI API"]
     KC["Keycloak OIDC"] -->|"Discovery + JWKS"| API
-    API -->|"Validate"| FHIR["fhir.resources"]
+    API -->|"Raw FHIR event"| RP["Redpanda"]
+    SMTP["Synthetic SMTP email"] --> MH["MailHog"] --> MC["Mail connector"] --> RP
+    MCP["healthbridge-mcp"] -->|"Read timeline"| M
+    MCP -->|"Synthetic document"| RP
+    RP --> W["Normalizer worker"] -->|"Validate"| FHIR["fhir.resources"]
     FHIR -->|"Async upsert"| M[("MongoDB / Beanie")]
+    API -->|"Status metadata + fixed local replays"| D["React cockpit"]
     API -->|"/metrics"| P["Prometheus"]
 ```
 
@@ -39,8 +46,23 @@ flowchart LR
 Requirements: Docker Desktop and Docker Compose.
 
 ```bash
-docker compose up --build api worker
+docker compose up --build -d api worker mailhog mail-connector dashboard
+docker compose --profile tools run --rm demo-seed
+docker compose --profile tools run --rm demo-mail
 ```
+
+The seed queues one synthetic patient, observation, and immunization. The mail
+command sends one synthetic attachment through MailHog; the connector converts
+it to a `DocumentReference` and sends it through the same Redpanda topic. Give
+the worker and connector a few seconds, then open the dashboard at
+[http://localhost:5173](http://localhost:5173).
+
+The cockpit visualizes the API → queue → worker → MongoDB path, its SMTP and
+MCP integrations, and the most recent safe event metadata. Its local replay
+buttons reuse fixed synthetic fixture templates; each replay adds only a generated
+synthetic trace marker so it remains observable without weakening worker
+idempotency. They never accept documents, FHIR JSON, patient identifiers, or any
+caller-provided data.
 
 The API is available at [http://localhost:8002/docs](http://localhost:8002/docs),
 Keycloak is at [http://localhost:8081](http://localhost:8081) (`admin` / `admin`),
@@ -57,6 +79,9 @@ service. That bypass is never the default and tests cover the regular scope matc
 uv sync --all-groups
 uv run ruff check .
 uv run pytest
+npm --prefix dashboard ci
+npm --prefix dashboard run build
+npm --prefix dashboard test
 ```
 
 To run the API directly against a local MongoDB, export `MONGO_URI` and set
@@ -110,7 +135,7 @@ The ingestion adapters are deliberately small and composable:
   bundle. Only use publicly licensed test cards.
 
 Redpanda and the normalizer worker run with the quick-start command above. To add the
-local observability/mail stack, run:
+local observability stack, run:
 
 ```bash
 docker compose up --build api worker otel-collector prometheus grafana mailhog
@@ -118,14 +143,73 @@ docker compose up --build api worker otel-collector prometheus grafana mailhog
 
 The committed Grafana dashboard tracks ingestion and validation-failure rates.
 
-## Roadmap
+## Phase 3: integrations and dashboard
 
-Phase 3 adds an MCP server, a synthetic document connector, and a small status
-dashboard.
+`mail-connector` polls MailHog's local capture API. A FHIR JSON attachment is
+published as its contained supported resource; any other attachment is preserved
+as a synthetic FHIR `DocumentReference`. Add `X-Healthbridge-Patient: <id>` to
+associate generic attachments with a patient. It records every MailHog
+`Message-ID` in MongoDB before the next poll, making the polling boundary safe
+to restart.
+
+The React cockpit calls `GET /status/summary` every 15 seconds. That endpoint
+is intentionally public because it returns only aggregate counts, a local-demo
+availability flag, and recent resource type/source/timestamp metadata—never
+resource bodies, FHIR ids, or patient references. The map highlights the latest
+real source path through the system and lets an interviewer inspect each
+component's responsibility and security/reliability boundary. FHIR read and
+write routes remain protected by the existing OIDC scope checks.
+
+### Local replay controls
+
+`POST /demo/replay/seed` and `POST /demo/replay/email` are development-only
+operations routes used by the cockpit. They return `404` unless
+`DEMO_CONTROLS_ENABLED=true` and the environment is `development`; they also
+require the local `X-Healthbridge-Demo-Key` capability. Docker Compose enables
+that capability only for this laptop demo and the frontend bundle uses it only
+to trigger the two fixed synthetic fixtures. It is not a production secret or a
+general ingestion interface.
+
+Outside the local Compose demo, leave `DEMO_CONTROLS_ENABLED` unset. The routes
+then remain unavailable, and all normal FHIR operations continue to fail closed
+without valid OIDC credentials and scopes.
+
+### MCP server
+
+The local stdio server exposes three tools:
+
+- `find_patient(query)` searches synthetic patient names and identifiers.
+- `get_patient_timeline(patient_id)` reads normalized observations,
+  immunizations, and document references.
+- `ingest_document(...)` publishes an explicitly acknowledged synthetic document
+  through the raw FHIR topic. It fails unless both `MCP_WRITE_ENABLED=true` and
+  `synthetic=true` are supplied.
+
+With the stack running, add this local server to an MCP-capable client:
+
+```json
+{
+  "mcpServers": {
+    "healthbridge": {
+      "command": "docker",
+      "args": ["compose", "--profile", "tools", "run", "--rm", "-T", "mcp"],
+      "cwd": "/absolute/path/to/healthbridge"
+    }
+  }
+}
+```
+
+The MCP container is not published on a network port, and its write capability
+is enabled only in that isolated Compose service. Do not point it at real data
+or production infrastructure.
 
 ## AI-assisted development
 
 The project uses an explicit contributor guide (`AGENTS.md`) and a tight
 prompt → implementation → lint/test loop. AI assists with scaffolding, test cases,
 and review; the implementation remains constrained by FHIR validation, explicit auth
-rules, reproducible Compose infrastructure, and passing tests.
+rules, reproducible Compose infrastructure, and passing tests. In this phase,
+that meant keeping the MCP and SMTP adapters on the same Kafka → normalizer →
+Mongo path as the API rather than creating a dashboard-only shortcut, and adding
+browser coverage for the dashboard's system-map, fixed replay, disabled-control,
+and failure states.

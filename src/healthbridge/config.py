@@ -27,6 +27,14 @@ class Settings(BaseSettings):
     hapi_fhir_base_url: str = "https://hapi.fhir.org/baseR4"
     otel_enabled: bool = False
     otel_exporter_otlp_endpoint: str = "otel-collector:4317"
+    dashboard_allowed_origins: str = "http://localhost:5173"
+    mcp_write_enabled: bool = False
+    mailhog_api_url: str = "http://mailhog:8025/api/v2/messages"
+    mailhog_poll_seconds: float = 5.0
+    mailhog_smtp_host: str = "mailhog"
+    mailhog_smtp_port: int = 1025
+    demo_controls_enabled: bool = False
+    demo_control_key: str = ""
 
 
 @lru_cache

@@ -15,6 +15,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       OTEL_ENABLED: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+      DEMO_CONTROLS_ENABLED: "true"
+      DEMO_CONTROL_KEY: local-synthetic-demo
     depends_on:
       mongo:
         condition: service_healthy
@@ -37,6 +39,71 @@ services:
       mongo:
         condition: service_healthy
       redpanda:
+        condition: service_started
+
+  mail-connector:
+    build: .
+    command: [".venv/bin/python", "-m", "healthbridge.connectors.mailhog"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: healthbridge
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MAILHOG_API_URL: http://mailhog:8025/api/v2/messages
+      MAILHOG_POLL_SECONDS: "3"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redpanda:
+        condition: service_started
+      mailhog:
+        condition: service_started
+
+  mcp:
+    build: .
+    command: [".venv/bin/healthbridge-mcp"]
+    profiles: ["tools"]
+    stdin_open: true
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: healthbridge
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      MCP_WRITE_ENABLED: "true"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redpanda:
+        condition: service_started
+
+  demo-seed:
+    build: .
+    command: [".venv/bin/python", "-m", "healthbridge.demo_seed"]
+    profiles: ["tools"]
+    environment:
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+    depends_on:
+      redpanda:
+        condition: service_started
+
+  demo-mail:
+    build: .
+    command: [".venv/bin/python", "-m", "healthbridge.demo_email"]
+    profiles: ["tools"]
+    depends_on:
+      mailhog:
+        condition: service_started
+
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        VITE_DEMO_CONTROL_KEY: local-synthetic-demo
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
         condition: service_started
 
   mongo:

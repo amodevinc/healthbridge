@@ -103,6 +103,17 @@ class ProcessedEvent(Document):
         indexes: ClassVar[list[IndexModel]] = [IndexModel([("digest", ASCENDING)], unique=True)]
 
 
+class ProcessedMail(Document):
+    """A MailHog message receipt so the polling connector is idempotent."""
+
+    message_id: str
+    processed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    class Settings:
+        name = "processed_mail"
+        indexes: ClassVar[list[IndexModel]] = [IndexModel([("message_id", ASCENDING)], unique=True)]
+
+
 DocumentType = (
     PatientDocument | ObservationDocument | ImmunizationDocument | DocumentReferenceDocument
 )

@@ -6,3 +6,7 @@ __pycache__/
 htmlcov/
 .env
 .DS_Store
+dashboard/node_modules/
+dashboard/dist/
+dashboard/test-results/
+dashboard/playwright-report/

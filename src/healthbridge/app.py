@@ -7,11 +7,14 @@ from typing import Any
 import structlog
 from beanie import init_beanie
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from healthbridge.api.demo import router as demo_router
 from healthbridge.api.ingestion import router as ingestion_router
 from healthbridge.api.routes import router
+from healthbridge.api.status import router as status_router
 from healthbridge.config import Settings, get_settings
 from healthbridge.ingestion.kafka import KafkaPublisher, NullPublisher
 from healthbridge.ingestion.smart_card import SmartCardVerifier
@@ -21,6 +24,7 @@ from healthbridge.models import (
     ObservationDocument,
     PatientDocument,
     ProcessedEvent,
+    ProcessedMail,
 )
 from healthbridge.observability.tracing import configure_tracing
 from healthbridge.services.auth import JwtValidator
@@ -48,6 +52,7 @@ def create_app(
                 ImmunizationDocument,
                 DocumentReferenceDocument,
                 ProcessedEvent,
+                ProcessedMail,
             ],
         )
         publisher = (
@@ -75,6 +80,18 @@ def create_app(
     )
     app.include_router(router)
     app.include_router(ingestion_router)
+    app.include_router(status_router)
+    app.include_router(demo_router)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            origin.strip()
+            for origin in runtime_settings.dashboard_allowed_origins.split(",")
+            if origin.strip()
+        ],
+        allow_methods=["GET", "POST"],
+        allow_headers=["X-Healthbridge-Demo-Key"],
+    )
 
     @app.get("/healthz", tags=["operations"])
     async def healthcheck() -> dict[str, str]:
