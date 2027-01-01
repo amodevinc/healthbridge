@@ -70,7 +70,7 @@ def create_app(
     app = FastAPI(
         title="Healthbridge",
         version="0.1.0",
-        description="Synthetic-data async FHIR R4 ingestion API.",
+        description="Asynchronous ingestion for synthetic FHIR resources.",
         lifespan=lifespan,
     )
     app.include_router(router)

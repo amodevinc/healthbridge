@@ -1,7 +1,7 @@
 [project]
 name = "healthbridge"
 version = "0.1.0"
-description = "An async FHIR R4 health-data ingestion pipeline."
+description = "Asynchronous ingestion for synthetic FHIR resources."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -47,6 +47,7 @@ packages = ["src/healthbridge"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 target-version = "py312"

@@ -22,7 +22,7 @@ FHIR_MODEL_TYPES: dict[str, type[BaseModel]] = {
 
 
 class FhirValidationError(ValueError):
-    """Raised when a supported FHIR R4 resource cannot be normalized."""
+    """Raised when a supported FHIR resource cannot be normalized."""
 
 
 class StoredResource(Document):
@@ -135,12 +135,12 @@ def _coding_code(concept: Any) -> str | None:
 
 
 def normalize_resource(resource: dict[str, Any], source: str = "api") -> DocumentType:
-    """Validate a FHIR R4 resource and return its typed persistence document."""
+    """Validate a FHIR resource and return its typed persistence document."""
 
     resource_type = supported_resource_type(str(resource.get("resourceType", "")))
     model_type = FHIR_MODEL_TYPES[resource_type]
     try:
-        # fhir.resources R4 currently retains a Pydantic v1-compatible public API;
+        # fhir.resources 7 currently retains a Pydantic v1-compatible public API;
         # accept its future v2 API without coupling our app models to either version.
         if hasattr(model_type, "model_validate"):
             parsed = model_type.model_validate(resource)

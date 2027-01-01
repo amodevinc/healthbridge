@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Healthbridge · Delivery replay</title>
+<style>
+:root{color-scheme:dark;--bg:#0a111c;--panel:#101b2a;--rule:#293b50;--ink:#f3f7fc;--muted:#aebfd2;--mint:#65e5c2;--gold:#ffc277;--mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}
+header,main,footer{width:min(1088px,92%);margin:auto}
+header,.heading,.actions,.group,.row,footer{display:flex;gap:12px;align-items:center;justify-content:space-between}
+header,footer{padding:18px 0;color:var(--muted);font-size:14px}
+header{border-bottom:1px solid var(--rule)}
+header strong{font-size:18px;color:var(--ink);letter-spacing:-.5px}
+header .group{gap:10px}
+p,h1,h2,h3,pre{margin:0}
+h1,h2{line-height:1.14;letter-spacing:-.035em;font-weight:640}
+h1{font-size:clamp(30px,3.2vw,44px)}
+h2{font-size:clamp(23px,2.1vw,28px)}
+.heading{margin:26px 0 20px;flex-wrap:wrap}
+.heading p{color:var(--muted);margin-top:6px}
+.actions{gap:7px}
+button{font:inherit;font-weight:550;font-size:14px;color:var(--ink);cursor:pointer;background:var(--panel);border:1px solid #3b5068;border-radius:7px;min-height:42px;padding:8px 14px}
+button#play{background:var(--mint);color:var(--bg);border-color:transparent;min-width:110px}
+button:hover:enabled{filter:brightness(1.15);border-color:var(--mint)}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px;z-index:2}
+button:disabled{opacity:.42;cursor:default}
+code,.mono{font:14px/1.5 var(--mono)}
+#sequence{position:relative;display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-radius:11px;border:1px solid var(--rule)}
+#sequence button{position:relative;font-weight:550;font-size:16px;border:0;border-radius:0;background:transparent;display:flex;justify-content:space-between;align-items:center;flex-direction:column;height:157px;padding:11px 0 12px}
+#sequence button+button{border-left:1px solid var(--rule)}
+#sequence button:first-child{border-radius:10px 0 0 10px}
+#sequence button:last-child{border-radius:0 10px 10px 0}
+#sequence button[aria-pressed=true]{background:#65e5c212;box-shadow:inset 0 0 0 2px var(--mint)}
+#sequence button:hover{background:#ffffff09}
+#sequence span{color:var(--muted);font-size:12px;font-family:var(--mono);letter-spacing:.06em}
+#sequence b{position:absolute;top:var(--level);width:100%;color:var(--mint);font-size:20px;line-height:23px;transform:translateY(-32px)}
+#sequence b:after{content:"";display:block;border:3px solid var(--panel);background:var(--mint);width:10px;height:10px;border-radius:50%;margin:1px auto}
+#sequence [aria-pressed=true] b:after{box-shadow:0 0 0 2px var(--mint);background:var(--ink)}
+#path{pointer-events:none;position:absolute;top:0;left:0;width:100%;height:157px}
+.compare{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:14px;padding-bottom:14px;border-bottom:1px solid var(--rule);font-size:15px}
+.compare div{display:flex;gap:8px}
+.compare button{min-height:36px;font-size:14px;padding:6px 15px}
+.compare button[aria-pressed=true]{background:#65e5c215;border:1px solid var(--mint);color:var(--mint)}
+#story{margin:17px 0 14px}
+#story p{margin-top:7px;color:#c2d0e1;max-width:860px;min-height:3em}
+#outcome{font:600 13px/1.5 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--mint);margin-bottom:6px}
+#outcome.warning{color:var(--gold)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid article{border:1px solid var(--rule);background:var(--panel);border-radius:10px;min-width:0}
+.grid .row{border-bottom:1px solid var(--rule);padding:10px 16px;gap:4px;flex-wrap:wrap}
+.grid h3{font:600 14px/1.5 var(--mono)}
+.grid span{color:var(--muted);font:13px/1.5 var(--mono)}
+pre{padding:12px 0;font:14px/1.47 var(--mono);color:#d9e4ee;white-space:pre-wrap;overflow-wrap:anywhere}
+pre div{padding:0 16px}
+pre .change{color:var(--gold);background:#ffc2770f}
+pre .saved{color:var(--mint);background:#65e5c20d}
+.stats{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr 1fr;gap:15px;padding:19px 0 22px}
+.stats div{display:grid;gap:3px}
+.stats span{font-size:13px;color:var(--muted)}
+.stats b{font:500 17px/1.4 var(--mono)}
+footer{border-top:1px solid var(--rule);align-items:baseline;padding-bottom:32px}
+details{max-width:790px}
+summary{cursor:pointer;color:var(--ink)}
+details p{margin-top:9px}
+@media(max-width:810px){
+.grid{grid-template-columns:1fr;gap:12px}
+header .group span,footer>span{display:none}
+.stats{grid-template-columns:1.5fr 1fr 1fr}
+#story p{min-height:0}
+#sequence button{font-size:13px}
+}
+@media(max-width:570px){
+main,header,footer{width:93%}
+header{padding:13px 0;font-size:12px}
+.compare{margin-top:12px;font-size:14px}
+.compare div{width:100%}
+.compare button{padding:8px 4px;flex:1;font-size:13px;min-height:40px}
+header strong{font-size:16px}
+header svg{width:26px}
+.heading{margin:20px 0 14px}
+h1{font-size:clamp(24px,7vw,31px)}
+.heading p,body{font-size:15px}
+.actions{width:100%;display:grid;grid-template-columns:1.1fr 1fr 1.1fr}
+.actions button{min-width:0!important;padding:8px 3px}
+#sequence button{font-size:clamp(10px,2.9vw,14px);padding-bottom:15px}
+#sequence b{font-size:18px}
+#story{margin:18px 1px}
+.grid h3,.grid span,pre{font-size:clamp(11px,3.3vw,14px)}
+.grid .row{padding:10px}
+pre div{padding:0 10px}
+.stats{grid-template-columns:1fr 1fr;gap:12px}
+.stats div:first-child{grid-column:span 2}
+}
+</style>
+<header>
+  <div class="group"><svg aria-hidden="true" width="32" height="24" viewBox="0 0 32 24" fill="none" stroke="#65e5c2" stroke-width="2.5"><path d="M1 18h13V6h16"/><circle cx="3" cy="18" r="2" fill="#65e5c2"/><circle cx="29" cy="6" r="2" fill="#65e5c2"/></svg>
+  <strong>Healthbridge</strong><span> / &nbsp;Delivery replay</span></div>
+  <span>Synthetic data · Offline</span>
+</header>
+<main>
+  <div class="heading">
+    <div><h1>Five deliveries. One record.</h1>
+    <p>Choose a request to see the value stored after the worker finished.</p></div>
+    <div class="actions">
+      <button id="prev" aria-label="Previous delivery">← Back</button>
+      <button id="play">▶ Play all</button>
+      <button id="next" aria-label="Next delivery">Next →</button>
+    </div>
+  </div>
+  <nav id="sequence" aria-label="Deliveries and stored values">
+    <svg id="path" viewBox="0 0 1000 157" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="none" stroke="#65e5c2" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    </svg>
+  </nav>
+  <div class="compare">
+    <strong>What arrives on delivery 04?</strong>
+    <div role="group" aria-label="Compare late deliveries">
+      <button id="exact" aria-pressed="true">Exact copy</button>
+      <button id="noted" aria-pressed="false">With a note</button>
+    </div>
+  </div>
+  <noscript>Enable JavaScript to inspect the five captured requests offline.</noscript>
+  <section id="story" aria-live="polite" aria-atomic="true">
+    <div id="outcome"></div><h2 id="title"></h2><p id="detail"></p>
+  </section>
+  <div class="grid">
+    <article><div class="row"><h3>POST /ingest/fhir</h3><span id="accepted"></span></div><pre id="incoming"></pre></article>
+    <article><div class="row"><h3>GET /fhir/Observation/obs-014</h3><span>After worker</span></div><pre id="stored"></pre></article>
+  </div>
+  <section class="stats" aria-label="Worker and database state">
+    <div><span>Payload digest prefix</span><b id="digest"></b></div>
+    <div><span>Attempts this time</span><b id="attempts"></b></div>
+    <div><span>Stored records</span><b id="records"></b></div>
+    <div><span>Saved receipts</span><b id="receipts"></b></div>
+    <div><span>Dead letters</span><b id="dead_letters"></b></div>
+  </section>
+</main>
+<footer><details><summary>How the replay was recorded</summary>
+<p>Run <code>uv run python -m examples.replay --check</code> in the repository. The capture uses the FastAPI routes, FHIR models and worker. A local recorder replaces Kafka and mongomock-motor replaces MongoDB. The browser only reads the saved results. The comparison aligns JSON keys, so the reordered fields in delivery 02 appear in the same order on both sides.</p>
+<p>Each receipt identifies the complete resource payload. A previously unseen older value can still overwrite a correction. A deliberate return to the exact original payload also looks like a duplicate. This sequential run does not test concurrent writes or broker redelivery.</p>
+</details><span>Use ← and → to step through</span></footer>
+<script type="application/json" id="events">
+{
+  "exact": [
+    {
+      "name": "Original",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "status": "final",
+        "valueInteger": 12
+      },
+      "digest": "6aead3301252",
+      "http": 202,
+      "outcome": "stored",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 12
+      },
+      "records": 1,
+      "receipts": 1,
+      "dead_letters": 0
+    },
+    {
+      "name": "Duplicate",
+      "incoming": {
+        "valueInteger": 12,
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "id": "obs-014",
+        "resourceType": "Observation"
+      },
+      "digest": "6aead3301252",
+      "http": 202,
+      "outcome": "duplicate",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 12
+      },
+      "records": 1,
+      "receipts": 1,
+      "dead_letters": 0
+    },
+    {
+      "name": "Correction",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "status": "corrected",
+        "valueInteger": 18
+      },
+      "digest": "2a650407111c",
+      "http": 202,
+      "outcome": "stored",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "corrected",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 18
+      },
+      "records": 1,
+      "receipts": 2,
+      "dead_letters": 0
+    },
+    {
+      "name": "Late copy",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "status": "final",
+        "valueInteger": 12
+      },
+      "digest": "6aead3301252",
+      "http": 202,
+      "outcome": "duplicate",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "corrected",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 18
+      },
+      "records": 1,
+      "receipts": 2,
+      "dead_letters": 0
+    },
+    {
+      "name": "No status",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 21
+      },
+      "digest": "9b3fbd94fa8f",
+      "http": 202,
+      "outcome": "dead-letter",
+      "attempts": 3,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "corrected",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 18
+      },
+      "records": 1,
+      "receipts": 2,
+      "dead_letters": 1
+    }
+  ],
+  "noted": [
+    {
+      "name": "Original",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "status": "final",
+        "valueInteger": 12
+      },
+      "digest": "6aead3301252",
+      "http": 202,
+      "outcome": "stored",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 12
+      },
+      "records": 1,
+      "receipts": 1,
+      "dead_letters": 0
+    },
+    {
+      "name": "Duplicate",
+      "incoming": {
+        "valueInteger": 12,
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "id": "obs-014",
+        "resourceType": "Observation"
+      },
+      "digest": "6aead3301252",
+      "http": 202,
+      "outcome": "duplicate",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 12
+      },
+      "records": 1,
+      "receipts": 1,
+      "dead_letters": 0
+    },
+    {
+      "name": "Correction",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "status": "corrected",
+        "valueInteger": 18
+      },
+      "digest": "2a650407111c",
+      "http": 202,
+      "outcome": "stored",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "corrected",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 18
+      },
+      "records": 1,
+      "receipts": 2,
+      "dead_letters": 0
+    },
+    {
+      "name": "Late copy",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "status": "final",
+        "valueInteger": 12,
+        "note": [
+          {
+            "text": "Backfill"
+          }
+        ]
+      },
+      "digest": "494dba3bfe66",
+      "http": 202,
+      "outcome": "stored",
+      "attempts": 1,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 12,
+        "note": [
+          {
+            "text": "Backfill"
+          }
+        ]
+      },
+      "records": 1,
+      "receipts": 3,
+      "dead_letters": 0
+    },
+    {
+      "name": "No status",
+      "incoming": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 21
+      },
+      "digest": "9b3fbd94fa8f",
+      "http": 202,
+      "outcome": "dead-letter",
+      "attempts": 3,
+      "stored": {
+        "resourceType": "Observation",
+        "id": "obs-014",
+        "status": "final",
+        "code": {
+          "text": "Synthetic counter"
+        },
+        "valueInteger": 12,
+        "note": [
+          {
+            "text": "Backfill"
+          }
+        ]
+      },
+      "records": 1,
+      "receipts": 3,
+      "dead_letters": 1
+    }
+  ]
+}
+</script>
+<script>
+const byId = id => document.getElementById(id);
+const runs = JSON.parse(byId("events").textContent);
+let events = runs.exact;
+const notes = [
+  ["The first request creates the record.", "FastAPI accepts the Observation. The worker validates the payload, stores 12 under obs-014 and saves a receipt for its content."],
+  ["Reordered fields still match.", "The second request gets its own event ID. Sorting the JSON keys produces the same digest as delivery 01, so the worker skips the write."],
+  ["The correction changes 12 to 18.", "The payload has changed, so its digest is new. The resource ID still points to obs-014. The worker updates that record and saves a second receipt."],
+  ["The late copy leaves 18 in place.", "The original 12 arrives again. Its digest matches the receipt from delivery 01, so the worker skips it. The read still returns the correction from delivery 03."],
+  ["Accepted by the API. Rejected by the worker.", "The resource type is supported, so the API returns 202. The required status field is missing. Validation fails three times and the worker sends the payload to the dead-letter queue."]
+];
+const buttons = [];
+let current = 3;
+let timer = null;
+events.forEach((row,i) => {
+  const button = document.createElement("button");
+  const number = document.createElement("span");
+  number.textContent = String(i+1).padStart(2,"0");
+  button.append(number,document.createElement("b"),row.name);
+  button.addEventListener("click", () => select(i));
+  buttons.push(button);
+  byId("sequence").appendChild(button);
+});
+function scenario(key) {
+  events = runs[key];
+  const values = events.map(row => row.stored.valueInteger);
+  const low = Math.min(...values);
+  const range = Math.max(...values) - low || 1;
+  let path = "";
+  events.forEach((row,i) => {
+    const x = 1000 * (i + 0.5) / events.length;
+    const y = 106 - (values[i] - low) * 36 / range;
+    path += i ? " H"+(x - 420 / events.length)+" V"+y+" H"+x : "M"+x+" "+y;
+    buttons[i].setAttribute("aria-label", "Delivery "+(i+1)+", "+row.name+", stored value "+values[i]);
+    buttons[i].style.setProperty("--level",y+"px");
+    buttons[i].querySelector("b").textContent = values[i];
+  });
+  document.querySelector("#path path").setAttribute("d",path);
+  for(const item of Object.keys(runs)) byId(item).setAttribute("aria-pressed",String(key===item));
+  select(3);
+}
+for(const key of Object.keys(runs)) {
+  byId(key).textContent += " → " + runs[key][3].stored.valueInteger;
+  byId(key).onclick = () => scenario(key);
+}
+function displayJSON(id, record, reference, highlight) {
+  const block = byId(id);
+  block.replaceChildren();
+  const lines = ["{", ...["resourceType","id","code","status","valueInteger","note"]
+    .filter(k => k in record).map(k => '  "' + k + '": ' + JSON.stringify(record[k])), "}"];
+  lines.forEach((line,i) => {
+    const el = document.createElement("div");
+    const key = line.split('"')[1];
+    if (key && (key === "valueInteger" || key === "note" || (key === "status" && record[key] !== reference[key]))) {
+      el.className = highlight;
+    }
+    el.textContent = line+(i>0 && i<lines.length-2 ? "," : "");
+    block.appendChild(el);
+  });
+}
+function show(index) {
+  current = index;
+  const row = events[index];
+  buttons.forEach((b,i) => b.setAttribute("aria-pressed",String(i===index)));
+  byId("prev").disabled = index===0;
+  byId("next").disabled = index===events.length-1;
+  byId("outcome").textContent = "0"+(index+1)+" / 05  ·  "+row.outcome;
+  byId("outcome").classList.toggle("warning",row.outcome==="dead-letter");
+  const [title, detail] = index===3 && events===runs.noted ?
+    ["With a note attached, the old value wins.", "A new note changes the digest. The worker sees an unfamiliar payload for obs-014 and writes 12 over 18. It has no way to tell that the value is older."] : notes[index];
+  byId("title").textContent = title;
+  byId("detail").textContent = detail;
+  byId("accepted").textContent = row.http+" Accepted";
+  displayJSON("incoming",row.incoming,row.stored,row.incoming.valueInteger===row.stored.valueInteger?"saved":"change");
+  displayJSON("stored",row.stored,row.incoming,"saved");
+  for (const k of ["digest","attempts","records","receipts","dead_letters"]) byId(k).textContent=row[k];
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  byId("play").textContent = "▶ Play all";
+}
+function select(i) {
+  stop();
+  show(Math.max(0,Math.min(events.length-1,i)));
+}
+byId("prev").onclick = () => select(current-1);
+byId("next").onclick = () => select(current+1);
+byId("play").onclick = () => {
+  if(timer!==null) return stop();
+  show(0);
+  byId("play").textContent = "■ Stop";
+  timer = setInterval(() => {
+    show(current+1);
+    if(current===events.length-1) stop();
+  },4200);
+};
+document.addEventListener("keydown", e => {
+  if(e.metaKey || e.ctrlKey || e.altKey || !["ArrowRight","ArrowLeft"].includes(e.key)) return;
+  e.preventDefault();
+  select(current+(e.key==="ArrowRight"?1:-1));
+  if(buttons.includes(e.target)) buttons[current].focus();
+});
+scenario("exact");
+</script>
+</html>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 344" width="400" height="344" role="img" aria-labelledby="title desc">
+<title id="title">Stored value of synthetic Observation obs-014</title>
+<desc id="desc">Values after each delivery in order: 12, 12, 18, 18, 18 with an exact copy and 12, 12, 18, 12, 12 with a note added to the late copy.</desc>
+<rect width="400" height="344" rx="12" fill="#101a28"/>
+<g font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+<text x="16" y="27" fill="#f3f7fc" font-size="16" font-weight="700" text-anchor="start">Stored value / obs-014</text>
+<path d="M15 53h18" stroke="#65e5c2" stroke-width="3"/>
+<circle cx="24" cy="53" r="5" fill="#65e5c2"/>
+<text x="41" y="58" fill="#b0c0d3" font-size="13" font-weight="400" text-anchor="start">Exact copy</text>
+<path d="M144 53h20" stroke="#ffc277" stroke-width="2"/>
+<path d="M154 48l5 5 -5 5 -5 -5Z" fill="#101a28" stroke="#ffc277" stroke-width="2"/>
+<text x="169" y="58" fill="#b0c0d3" font-size="13" font-weight="400" text-anchor="start">Copy with a note</text>
+<path d="M16 73H384" stroke="#2a3a4c"/>
+<path d="M40 89V233" stroke="#2a3a4c" stroke-dasharray="3 6"/>
+<path d="M120 89V233" stroke="#2a3a4c" stroke-dasharray="3 6"/>
+<path d="M200 89V233" stroke="#2a3a4c" stroke-dasharray="3 6"/>
+<path d="M280 89V233" stroke="#2a3a4c" stroke-dasharray="3 6"/>
+<path d="M360 89V233" stroke="#2a3a4c" stroke-dasharray="3 6"/>
+<path d="M40 211H80V211H120H160V133H200H240" fill="none" stroke="#b0c0d3" stroke-width="3"/>
+<path d="M240 133H240V133H280H320V133H360" fill="none" stroke="#65e5c2" stroke-width="3"/>
+<path d="M240 133H240V211H280H320V211H360" fill="none" stroke="#ffc277" stroke-width="3" stroke-dasharray="7 5"/>
+<path d="M16 260H384" stroke="#2a3a4c"/>
+<circle cx="40" cy="211" r="6" stroke="#101a28" stroke-width="3" fill="#f3f7fc"/>
+<text x="40" y="197" fill="#f3f7fc" font-size="21" font-weight="700" text-anchor="middle">12</text>
+<text x="40" y="280" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">01</text>
+<text x="40" y="301" fill="#f3f7fc" font-size="13" font-weight="700" text-anchor="middle">Original</text>
+<text x="40" y="322" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">Input 12</text>
+<circle cx="120" cy="211" r="6" stroke="#101a28" stroke-width="3" fill="#f3f7fc"/>
+<text x="120" y="197" fill="#f3f7fc" font-size="21" font-weight="700" text-anchor="middle">12</text>
+<text x="120" y="280" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">02</text>
+<text x="120" y="301" fill="#f3f7fc" font-size="13" font-weight="700" text-anchor="middle">Duplicate</text>
+<text x="120" y="322" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">Input 12</text>
+<circle cx="200" cy="133" r="6" stroke="#101a28" stroke-width="3" fill="#f3f7fc"/>
+<text x="200" y="119" fill="#f3f7fc" font-size="21" font-weight="700" text-anchor="middle">18</text>
+<text x="200" y="280" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">03</text>
+<text x="200" y="301" fill="#f3f7fc" font-size="13" font-weight="700" text-anchor="middle">Correction</text>
+<text x="200" y="322" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">Input 18</text>
+<path d="M280 206l5 5 -5 5 -5 -5Z" fill="#101a28" stroke="#ffc277" stroke-width="2"/>
+<text x="280" y="242" fill="#ffc277" font-size="21" font-weight="700" text-anchor="middle">12</text>
+<circle cx="280" cy="133" r="6" stroke="#101a28" stroke-width="3" fill="#65e5c2"/>
+<text x="280" y="119" fill="#65e5c2" font-size="21" font-weight="700" text-anchor="middle">18</text>
+<text x="280" y="280" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">04</text>
+<text x="280" y="301" fill="#f3f7fc" font-size="13" font-weight="700" text-anchor="middle">Late copy</text>
+<text x="280" y="322" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">Input 12</text>
+<path d="M360 206l5 5 -5 5 -5 -5Z" fill="#101a28" stroke="#ffc277" stroke-width="2"/>
+<text x="360" y="242" fill="#ffc277" font-size="21" font-weight="700" text-anchor="middle">12</text>
+<circle cx="360" cy="133" r="6" stroke="#101a28" stroke-width="3" fill="#65e5c2"/>
+<text x="360" y="119" fill="#65e5c2" font-size="21" font-weight="700" text-anchor="middle">18</text>
+<text x="360" y="280" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">05</text>
+<text x="360" y="301" fill="#f3f7fc" font-size="13" font-weight="700" text-anchor="middle">No status</text>
+<text x="360" y="322" fill="#b0c0d3" font-size="12" font-weight="400" text-anchor="middle">Input 21</text>
+</g>
+</svg>

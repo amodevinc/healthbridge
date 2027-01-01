@@ -16,7 +16,7 @@ from healthbridge.models import (
 from healthbridge.services.auth import Principal, require_scope
 from healthbridge.services.repository import delete_resource, get_resource, upsert_resource
 
-router = APIRouter(prefix="/fhir", tags=["FHIR R4"])
+router = APIRouter(prefix="/fhir", tags=["FHIR"])
 read_scope = Depends(require_scope("patient/*.read"))
 write_scope = Depends(require_scope("patient/*.*"))
 

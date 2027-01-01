@@ -1,131 +1,89 @@
 # Healthbridge
 
-> A synthetic-data, asynchronous FHIR R4 ingestion pipeline demonstrating the
-> foundations of an interoperable health-data platform.
+**Can a late delivery undo a correction?** A synthetic FHIR Observation changes from 12 to 18. When the original 12 arrives again, the worker skips it. Add one note to that same request and **12 overwrites 18**.
 
-Healthbridge validates and stores selected FHIR R4 resources with FastAPI,
-MongoDB/Beanie, and a standards-aware OIDC/JWT boundary. It exists as an
-interview-ready proof of engineering practice, not as a clinical system.
+<a href="#replay-the-deliveries">
+  <picture>
+    <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/amodevinc/healthbridge/main/docs/trace-mobile.svg">
+    <img src="docs/trace.svg" width="100%" alt="Stored values after five deliveries. The exact copy leaves 12, 12, 18, 18, 18. With a note on delivery 04 the sequence is 12, 12, 18, 12, 12.">
+  </picture>
+</a>
 
-**Synthetic data only. Never use this project with PHI or production credentials.**
+[Replay both outcomes](#replay-the-deliveries) · [Inspect the worker](src/healthbridge/worker.py) · [Read the tests](tests/test_replay.py) · [Run the stack](#run-the-stack)
 
-## Phase 1: API foundation
+I built Healthbridge to trace a write from FastAPI through a Kafka queue to MongoDB. **All five requests return HTTP 202.** With an exact copy, only two change the record. The last request passes the API’s resource type check, then fails validation three times because it lacks `status`.
 
-- Python 3.12, FastAPI, Pydantic v2, `uv`, and Ruff
-- Async MongoDB persistence with Motor + Beanie
-- Strict FHIR R4 validation for `Patient`, `Observation`, `Immunization`, and
-  `DocumentReference` via `fhir.resources`
-- FHIR-shaped create, read, search (cursor pagination), and delete routes
-- OIDC discovery with cached JWKS, RSA-only JWT verification, issuer/audience
-  validation, and SMART-style scope guards (`patient/*.read`)
-- Keycloak and MongoDB provisioned with Docker Compose
-- Prometheus metrics at `/metrics`, structured logs, pytest, and GitHub Actions CI
-- Secret-provider boundary with local environment and AWS Secrets Manager adapters
-  (the AWS adapter is verified with Moto; no cloud account is required)
+## Replay the deliveries
 
-## Architecture
+[Open the replay file](docs/replay.html), choose **Download raw file** on GitHub and open the saved HTML in a browser. It works offline. Start at delivery **04** and switch between **Exact copy** and **With a note**.
 
-```mermaid
-flowchart LR
-    C["Client / future connector"] -->|"JWT + FHIR R4 JSON"| API["FastAPI API"]
-    KC["Keycloak OIDC"] -->|"Discovery + JWKS"| API
-    API -->|"Validate"| FHIR["fhir.resources"]
-    FHIR -->|"Async upsert"| M[("MongoDB / Beanie")]
-    API -->|"/metrics"| P["Prometheus"]
+| What arrives after the correction | Worker decision | Stored value |
+| --- | --- | ---: |
+| The original payload again | Finds the receipt from delivery 01 and skips the write | **18** |
+| The original plus `"note": [{"text": "Backfill"}]` | Saves a new receipt and updates the same resource | **12** |
+
+After a successful write, the worker saves a receipt for the [resource payload](src/healthbridge/ingestion/events.py). The [database](src/healthbridge/services/repository.py) identifies a record by resource type and ID. Reordering JSON keys leaves the receipt unchanged. Adding a note changes it. Neither key tells the worker which version is newer.
+
+That distinction matters for backfills. A source that can send older revisions needs a version ordering rule. An intentional return to a previously seen payload would also be skipped. The receipt check, record write and receipt insert are separate operations, so concurrent deliveries and crash recovery need separate tests.
+
+### Reproduce the two runs
+
+With Python 3.12 and `uv`, run these commands from the repository root.
+
+```bash
+uv sync --all-groups --frozen
+uv run python -m examples.replay --check
 ```
 
-## Quick start
+The [capture script](examples/replay.py) posts each request to the FastAPI app, passes the serialized event to the worker and reads the result back through `GET /fhir/Observation/obs-014`. It starts each run with an empty database. The only input change is the note on delivery 04.
 
-Requirements: Docker Desktop and Docker Compose.
+The capture uses the project’s validator and retry loop, an in-memory publisher and `mongomock-motor`. Authentication is disabled inside this test app. The check compares the figures and saved data with a fresh run without contacting Kafka, MongoDB or an identity provider. Use `--write` to regenerate the figures and refresh the saved requests after changing the example.
+
+## Follow a write
+
+| Entry point | Behavior |
+| --- | --- |
+| [`POST /ingest/fhir`](src/healthbridge/api/ingestion.py) | Checks the resource type and hands the event to the publisher. The response contains an event ID. |
+| [`POST /fhir/{type}`](src/healthbridge/api/routes.py) | Validates and writes directly. A missing required field returns HTTP 422 here. |
+| [`GET /fhir/{type}/{id}`](src/healthbridge/api/routes.py) | Reads the stored resource. Search with `GET /fhir/Observation?patient={id}` and pass `next_cursor` as `cursor` for another page. |
+| [`DELETE /fhir/{type}/{id}`](src/healthbridge/api/routes.py) | Removes the stored resource. |
+
+With Kafka enabled, the [publisher](src/healthbridge/ingestion/kafka.py) sends to `ingest.fhir.raw`. The worker waits 250 ms and then 500 ms between attempts. After a third failure it publishes to `ingest.fhir.dlq` before committing the consumer offset. A failed dead-letter send propagates to the consumer. Running the API alone with the default `KAFKA_ENABLED=false` uses a no-op publisher, so a 202 in that mode does not queue work.
+
+[Validation](src/healthbridge/models.py) covers `Patient`, `Observation`, `Immunization` and `DocumentReference`. The locked `fhir.resources` 7.1.0 package uses its default FHIR 5.0.0 models. The HAPI adapter reads from an R4 test endpoint. The example makes no claim of R4 conformance.
+
+## Run the stack
+
+**Synthetic data only.** Keep patient data and production credentials out of this project.
 
 ```bash
 docker compose up --build api worker
 ```
 
-The API is available at [http://localhost:8002/docs](http://localhost:8002/docs),
-Keycloak is at [http://localhost:8081](http://localhost:8081) (`admin` / `admin`),
-and metrics are exposed by the API at
-[http://localhost:8002/metrics](http://localhost:8002/metrics).
+Compose enables Kafka delivery through Redpanda and starts the supporting services. Open the [API docs](http://localhost:8002/docs), [health check](http://localhost:8002/healthz), [metrics](http://localhost:8002/metrics) or [local Keycloak](http://localhost:8081). The development realm is for local use only.
 
-The Compose stack is intentionally secure by default: API routes require an OIDC
-access token. In local-only exploratory work, set `AUTH_DISABLED=true` in the API
-service. That bypass is never the default and tests cover the regular scope matcher.
+[Authentication](src/healthbridge/services/auth.py) is on by default. The API uses OIDC discovery and cached JWKS to validate signed access tokens, checks issuer and audience, then enforces SMART-style scopes. Reads require `patient/*.read` and writes require `patient/*.*`.
 
-### Development
+<details>
+<summary>Adapters, tracing and local development</summary>
 
-```bash
-uv sync --all-groups
-uv run ruff check .
-uv run pytest
-```
-
-To run the API directly against a local MongoDB, export `MONGO_URI` and set
-`AUTH_DISABLED=true` only for local development. Native development of QR ingestion
-also requires ZBar (`brew install zbar` on macOS, `apt-get install libzbar0` on
-Debian/Ubuntu).
-
-## API examples
-
-`POST /fhir/Patient` accepts a FHIR R4 resource. `GET /fhir/Patient/{id}` retrieves
-it. Search uses a FHIR-shaped bundle:
-
-```json
-{
-  "resourceType": "Bundle",
-  "type": "searchset",
-  "entry": [{ "resource": { "resourceType": "Observation" } }],
-  "next_cursor": "..."
-}
-```
-
-`GET /fhir/Observation?patient={patient-id}` uses the indexed patient reference and
-returns a cursor when another page is available.
-
-## Security notes
-
-The validator obtains `jwks_uri` from the configured OIDC discovery document and
-caches it briefly. It accepts RSA signatures only, requires `exp`, `iat`, and `sub`,
-and verifies both `iss` and `aud`. Authorization is separated from authentication:
-routes declare a SMART-style required scope, then the guard checks exact and wildcard
-resource/action permissions.
-
-The included Keycloak realm is a development seed. Before a real deployment, replace
-the bootstrap credentials, define least-privilege client roles, serve all services
-over TLS, and use a managed secret store.
-
-## Phase 2: pipeline and observability
-
-`POST /ingest/fhir` accepts a supported resource as an asynchronous event. The API
-publishes the event to `ingest.fhir.raw`; the worker validates and upserts it, records
-the content digest to make redelivery safe, retries transient failures, and sends a
-poison event to `ingest.fhir.dlq` after three attempts. Trace context is propagated in
-Kafka headers from the API into the worker span.
-
-The ingestion adapters are deliberately small and composable:
-
-- `POST /ingest/hapi/patient/{id}` pulls a synthetic `$everything` bundle from the
-  public HAPI FHIR R4 test server.
-- `POST /ingest/smart-card` accepts a QR image, decodes the `shc:/` numeric payload,
-  verifies its compressed JWS against the issuer JWKS, then queues the embedded FHIR
-  bundle. Only use publicly licensed test cards.
-
-Redpanda and the normalizer worker run with the quick-start command above. To add the
-local observability/mail stack, run:
+- [`POST /ingest/hapi/patient/{id}`](src/healthbridge/ingestion/hapi.py) requests a synthetic patient’s `$everything` bundle from the public HAPI test server.
+- [`POST /ingest/smart-card`](src/healthbridge/ingestion/smart_card.py) decodes a QR image, verifies the signed card against the issuer’s keys and extracts the bundle. Use publicly licensed test cards only. Native QR decoding needs ZBar (`brew install zbar` on macOS or `apt-get install libzbar0` on Debian or Ubuntu).
+- Trace context travels in Kafka headers. The Grafana dashboard tracks ingestion and validation failures. To include the local observability and mail services, run the following command.
 
 ```bash
 docker compose up --build api worker otel-collector prometheus grafana mailhog
 ```
 
-The committed Grafana dashboard tracks ingestion and validation-failure rates.
+The [secret providers](src/healthbridge/services/secrets.py) support environment variables and AWS Secrets Manager. The tests use Moto and require no cloud account.
 
-## Roadmap
+</details>
 
-Phase 3 adds an MCP server, a synthetic document connector, and a small status
-dashboard.
+## Checks
 
-## AI-assisted development
+```bash
+uv run ruff check .
+uv run pytest
+```
 
-The project uses an explicit contributor guide (`AGENTS.md`) and a tight
-prompt → implementation → lint/test loop. AI assists with scaffolding, test cases,
-and review; the implementation remains constrained by FHIR validation, explicit auth
-rules, reproducible Compose infrastructure, and passing tests.
+The [replay tests](tests/test_replay.py) cover both late deliveries, the malformed request, recovery from a temporary failure and a failed dead-letter send. They also compare a fresh capture with both README figures and the data embedded in the offline replay.
