@@ -1,1 +1,1 @@
-"""Queue-backed ingestion adapters for synthetic FHIR R4 data."""
+"""Queue-backed ingestion adapters for synthetic FHIR data."""

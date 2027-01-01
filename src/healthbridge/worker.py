@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Literal, NamedTuple
 
 from aiokafka import AIOKafkaConsumer
 from beanie import init_beanie
@@ -12,7 +13,7 @@ from opentelemetry.propagate import extract
 
 from healthbridge.config import get_settings
 from healthbridge.ingestion.events import RawFhirEvent
-from healthbridge.ingestion.kafka import KafkaPublisher
+from healthbridge.ingestion.kafka import EventPublisher, KafkaPublisher
 from healthbridge.models import (
     DocumentReferenceDocument,
     ImmunizationDocument,
@@ -55,6 +56,29 @@ async def process_event(event: RawFhirEvent) -> bool:
         return True
 
 
+class DeliveryResult(NamedTuple):
+    outcome: Literal["stored", "duplicate", "dead-letter"]
+    attempts: int
+
+
+async def handle_delivery(event: RawFhirEvent, publisher: EventPublisher) -> DeliveryResult:
+    """Resolve a delivery before the consumer commits its offset."""
+
+    attempt = 1
+    while True:
+        try:
+            written = await process_event(event)
+        except Exception as exc:
+            if attempt == 3:
+                # A failed dead-letter send must propagate back to the consumer.
+                await publisher.publish_dead_letter(event, str(exc))
+                return DeliveryResult("dead-letter", attempt)
+            await asyncio.sleep(0.25 * 2 ** (attempt - 1))
+            attempt += 1
+        else:
+            return DeliveryResult("stored" if written else "duplicate", attempt)
+
+
 async def main() -> None:
     settings = get_settings()
     configure_tracing_provider(settings)
@@ -85,15 +109,7 @@ async def main() -> None:
             carrier = {name: value.decode() for name, value in message.headers}
             context_token = attach(extract(carrier))
             try:
-                for attempt in range(3):
-                    try:
-                        await process_event(event)
-                        break
-                    except Exception as exc:
-                        if attempt == 2:
-                            await publisher.publish_dead_letter(event, str(exc))
-                        else:
-                            await asyncio.sleep(0.25 * (2**attempt))
+                await handle_delivery(event, publisher)
                 await consumer.commit()
             finally:
                 detach(context_token)
