@@ -2,20 +2,22 @@
 
 **Can a late delivery undo a correction?** A synthetic FHIR Observation changes from 12 to 18. When the original 12 arrives again, the worker skips it. Add one note to that same request and **12 overwrites 18**.
 
-<a href="#replay-the-deliveries">
+<a href="https://amodevinc.github.io/amodevinc/healthbridge/">
   <picture>
     <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/amodevinc/healthbridge/main/docs/trace-mobile.svg">
     <img src="docs/trace.svg" width="100%" alt="Stored values after five deliveries. The exact copy leaves 12, 12, 18, 18, 18. With a note on delivery 04 the sequence is 12, 12, 18, 12, 12.">
   </picture>
 </a>
 
-[Replay both outcomes](#replay-the-deliveries) · [Inspect the worker](src/healthbridge/worker.py) · [Read the tests](tests/test_replay.py) · [Run the stack](#run-the-stack)
+**[Replay both outcomes](https://amodevinc.github.io/amodevinc/healthbridge/)** · [Inspect the worker](src/healthbridge/worker.py) · [Read the tests](tests/test_replay.py) · [Run the stack](#run-the-stack)
 
 I built Healthbridge to trace a write from FastAPI through a Kafka queue to MongoDB. **All five requests return HTTP 202.** With an exact copy, only two change the record. The last request passes the API’s resource type check, then fails validation three times because it lacks `status`.
 
 ## Replay the deliveries
 
-[Open the replay file](docs/replay.html), choose **Download raw file** on GitHub and open the saved HTML in a browser. It works offline. Start at delivery **04** and switch between **Exact copy** and **With a note**.
+[Open the replay in your browser](https://amodevinc.github.io/amodevinc/healthbridge/). Start at delivery **04** and switch between **Exact copy** and **With a note**.
+
+[Offline HTML](docs/replay.html) · The same example also works without a connection.
 
 | What arrives after the correction | Worker decision | Stored value |
 | --- | --- | ---: |
